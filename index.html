@@ -213,7 +213,7 @@ h3{font-size:20px;font-weight:700;line-height:1.4}
 .nwctl button:hover{border-color:var(--ink)}
 .nwctl button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .nwtrack{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:4px 2px 12px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
-.nwcard{flex:0 0 min(86%,400px);scroll-snap-align:start;display:flex;gap:14px;align-items:center;padding:16px;border-radius:18px;cursor:pointer;color:#2B2420;box-shadow:0 3px 0 #2B2420;transition:transform .2s}
+.nwcard{flex:0 0 min(92%,480px);scroll-snap-align:start;display:flex;gap:14px;align-items:center;padding:16px;border-radius:18px;cursor:pointer;color:#2B2420;box-shadow:0 3px 0 #2B2420;transition:transform .2s}
 .nwcard:hover{transform:translateY(-3px)}
 .nwcard:focus-visible{outline:3px solid var(--red);outline-offset:3px}
 .nwcard.c-y{background:#FFD84D}.nwcard.c-g{background:#7ED957}.nwcard.c-p{background:#FFB8A8}
@@ -234,8 +234,8 @@ h3{font-size:20px;font-weight:700;line-height:1.4}
 .nwtxt p,.nwtxt .nwgo{grid-column:1/-1}
 .nwtxt .nwgo{justify-self:start;margin-top:2px}
 .nwcard.nw-long .nwtxt h3{grid-column:1/-1;line-height:1.38}
-.nwtrack .nwcard.nw-long{flex:0 0 min(92%,580px)}
-.nwtrack .nwcard:only-child{flex:0 1 min(100%,680px)}
+.nwtrack .nwcard.nw-long{flex:0 0 min(94%,640px)}
+.nwtrack .nwcard:only-child{flex:0 1 min(100%,720px)}
 @media (prefers-reduced-motion: reduce){.nwhead h2::before{animation:none}.nwtrack{scroll-behavior:auto}.nwcard{transition:none}}
 /* product page */
 .pdp{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(16px,2.4vw,28px);background:var(--paper);border-radius:20px;padding:clamp(14px,2.2vw,22px);margin:0 auto 22px;max-width:880px;box-shadow:0 2px 0 var(--line),0 18px 30px -22px var(--shadow)}
@@ -2876,20 +2876,49 @@ function openFull(){sfx('open');dock.classList.add('full');dock.hidden=false;doc
 
 
 <script>
-/* News cards: if a title wraps onto a short second line (≤ half of the first), widen that card so the title fits on one line. */
+/* News cards: widen cards so a short second title line (<= half of the first) fits on one line, and if the last line of h3 or p is shorter than 1/4 of the line above, widen the card to pull it up onto the previous line. */
 (function(){
   var tr=document.getElementById('nwTrack');if(!tr)return;
+  function lineWidths(el){
+    if(!el||!el.textContent.trim())return [];
+    var r=document.createRange();r.selectNodeContents(el);
+    var rects=[].slice.call(r.getClientRects()).filter(function(b){return b.width>0.5&&b.height>0.5;});
+    var lines=[];
+    rects.forEach(function(b){
+      var cur=lines[lines.length-1];
+      if(cur&&Math.abs(b.top-cur.top)<b.height*0.5){cur.right=Math.max(cur.right,b.right);cur.left=Math.min(cur.left,b.left);}
+      else lines.push({top:b.top,left:b.left,right:b.right});
+    });
+    return lines.map(function(l){return l.right-l.left;});
+  }
+  function hasOrphan(el){
+    var lw=lineWidths(el);
+    if(lw.length<2)return false;
+    var last=lw[lw.length-1],prev=lw[lw.length-2];
+    return prev>0&&last<prev*0.25;
+  }
   function fit(){
     var max=tr.clientWidth-8;
     [].forEach.call(tr.querySelectorAll('.nwcard'),function(c){
       c.style.flexBasis='';
-      var h=c.querySelector('.nwtxt h3');if(!h)return;
-      var avail=h.clientWidth;
-      h.style.whiteSpace='nowrap';var need=h.scrollWidth;h.style.whiteSpace='';
-      var extra=need-avail;
-      if(extra<=0||extra>avail*0.5)return;
-      var w=Math.ceil(c.getBoundingClientRect().width+extra+2);
-      if(w<=max)c.style.flexBasis=w+'px';
+      var h=c.querySelector('.nwtxt h3'),p=c.querySelector('.nwtxt p');
+      if(!h&&!p)return;
+      var w0=Math.ceil(c.getBoundingClientRect().width),w=w0,best=w0;
+      if(h){
+        var avail=h.clientWidth;
+        h.style.whiteSpace='nowrap';var need=h.scrollWidth;h.style.whiteSpace='';
+        var extra=need-avail;
+        if(extra>0&&extra<=avail*0.5&&w0+extra+2<=max){
+          w=Math.ceil(w0+extra+2);c.style.flexBasis=w+'px';best=w;
+        }
+      }
+      var bestCnt=(hasOrphan(h)?1:0)+(hasOrphan(p)?1:0),tries=0;
+      while(bestCnt>0&&w<max&&tries<50){
+        tries++;w=Math.min(max,w+10);c.style.flexBasis=w+'px';
+        var cnt=(hasOrphan(h)?1:0)+(hasOrphan(p)?1:0);
+        if(cnt<bestCnt){bestCnt=cnt;best=w;}
+      }
+      if(best!==w0)c.style.flexBasis=best+'px';else c.style.flexBasis='';
     });
   }
   var t;function later(){clearTimeout(t);t=setTimeout(fit,120);}
